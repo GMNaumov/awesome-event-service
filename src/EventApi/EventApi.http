@@ -1,0 +1,307 @@
+@EventApi_HostAddress = http://localhost:5247
+
+# HTTP-запросы обрабатываются без перенаправления на HTTPS.
+
+# Во всех ответах Problem Details проверяйте русские title и detail, status, instance и traceId.
+# Для валидации title — «Ошибка валидации», для остальных 400 — «Некорректный запрос».
+# Для 404 title — «Ресурс не найден», для 405 — «Метод не поддерживается»,
+# для 415 — «Неподдерживаемый тип содержимого» (в том числе при Accept: text/html).
+
+# Swagger UI (Development)
+GET {{EventApi_HostAddress}}/swagger/index.html
+Accept: text/html
+
+###
+
+GET {{EventApi_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+GET {{EventApi_HostAddress}}/events
+Accept: application/json
+
+###
+
+# Ответ 201 содержит данные события с id. Заголовок Location указывает на созданное событие.
+# @name createEvent
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json
+
+{
+  "title": "C# meetup",
+  "description": "Meet other C# developers",
+  "startAt": "2026-12-01T18:00:00Z",
+  "endAt": "2026-12-01T19:00:00Z"
+}
+
+###
+
+# Список содержит созданное событие с теми же полями ответа.
+GET {{EventApi_HostAddress}}/events
+Accept: application/json
+
+###
+
+GET {{EventApi_HostAddress}}/events/{{createEvent.response.body.$.id}}
+Accept: application/json
+
+###
+
+# Ответ сохраняет id события и возвращает startAt в UTC (19:00:00Z).
+PUT {{EventApi_HostAddress}}/events/{{createEvent.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "title": "ASP.NET Core meetup",
+  "description": "Build a Minimal API",
+  "startAt": "2026-12-02T22:00:00+03:00",
+  "endAt": "2026-12-02T20:30:00Z"
+}
+
+###
+
+# Без обязательных полей ожидается HTTP 400 с ключами title, startAt и endAt в errors.
+# Сообщения: «Название события не должно быть пустым или состоять только из пробелов.»,
+# «Укажите дату начала.», «Укажите дату окончания.» соответственно.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json
+Accept: application/problem+json
+
+{}
+
+###
+
+# Явные null возвращают HTTP 400 с теми же русскими сообщениями обязательных полей.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json
+
+{
+  "title": null,
+  "startAt": null,
+  "endAt": null
+}
+
+###
+
+# Пустое название возвращает HTTP 400: «Название события не должно быть пустым или состоять только из пробелов.»
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json
+
+{
+  "title": "",
+  "startAt": "2026-12-01T18:00:00Z",
+  "endAt": "2026-12-01T19:00:00Z"
+}
+
+###
+
+# При совпадении дат ожидается HTTP 400 с ошибкой endAt.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json
+
+{
+  "title": "C# meetup",
+  "startAt": "2026-12-01T18:00:00Z",
+  "endAt": "2026-12-01T18:00:00Z"
+}
+
+###
+
+# Проверка нескольких полей сразу. Ожидается HTTP 400 с ошибками title и startAt.
+# Для title: «Название события не должно быть пустым или состоять только из пробелов.»
+# Для startAt: «Дата начала должна содержать информацию о часовом поясе.»
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json
+Accept: text/html
+
+{
+  "title": " ",
+  "startAt": "2026-12-01T18:00:00",
+  "endAt": "2026-12-01T19:00:00Z"
+}
+
+###
+
+# Дата окончания без часового пояса возвращает HTTP 400 с ошибкой endAt.
+# Сообщение: «Дата окончания должна содержать информацию о часовом поясе.»
+PUT {{EventApi_HostAddress}}/events/{{createEvent.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "title": "ASP.NET Core meetup",
+  "startAt": "2026-12-02T19:00:00Z",
+  "endAt": "2026-12-02T20:00:00"
+}
+
+###
+
+# Отсутствие title не мешает проверке порядка дат. Ожидается HTTP 400 с ошибками title и endAt.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json
+
+{
+  "startAt": "2026-12-02T19:00:00Z",
+  "endAt": "2026-12-02T18:00:00Z"
+}
+
+###
+
+# При окончании раньше начала ожидается HTTP 400 с ошибкой endAt.
+PUT {{EventApi_HostAddress}}/events/{{createEvent.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "title": "ASP.NET Core meetup",
+  "startAt": "2026-12-02T19:00:00Z",
+  "endAt": "2026-12-02T18:00:00Z"
+}
+
+###
+
+# Обновление с US-ASCII отклоняется с HTTP 415 до чтения тела и не меняет событие.
+PUT {{EventApi_HostAddress}}/events/{{createEvent.response.body.$.id}}
+Content-Type: application/json; charset=us-ascii
+
+{
+  "title": "Rejected update",
+  "startAt": "2026-12-02T19:00:00Z",
+  "endAt": "2026-12-02T20:30:00Z"
+}
+
+###
+
+DELETE {{EventApi_HostAddress}}/events/{{createEvent.response.body.$.id}}
+
+###
+
+# После удаления ожидается HTTP 404 Problem Details. Поле detail сообщает об отсутствии события.
+GET {{EventApi_HostAddress}}/events/{{createEvent.response.body.$.id}}
+Accept: application/problem+json
+
+###
+
+# Корректный PUT после удаления возвращает HTTP 404.
+PUT {{EventApi_HostAddress}}/events/{{createEvent.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "title": "C# meetup",
+  "startAt": "2026-12-01T18:00:00Z",
+  "endAt": "2026-12-01T19:00:00Z"
+}
+
+###
+
+# Повторное удаление возвращает HTTP 404.
+DELETE {{EventApi_HostAddress}}/events/{{createEvent.response.body.$.id}}
+
+###
+
+# Некорректный JSON возвращает HTTP 400 Problem Details.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json
+Accept: application/problem+json
+
+{"title":
+
+###
+
+# Пустое тело возвращает HTTP 400 Problem Details.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json
+
+###
+
+# JSON null возвращает HTTP 400 Problem Details.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json
+
+null
+
+###
+
+# Ошибки чтения тела также возвращают HTTP 400 Problem Details при Accept: text/html.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json
+Accept: text/html
+
+{"title":
+
+###
+
+# Неподдерживаемый тип тела запроса возвращает HTTP 415 Problem Details.
+POST {{EventApi_HostAddress}}/events
+Content-Type: text/plain
+Accept: application/problem+json
+
+C# meetup
+
+###
+
+# При Accept: text/html сохраняются HTTP 415 и JSON Problem Details.
+POST {{EventApi_HostAddress}}/events
+Content-Type: text/plain
+Accept: text/html
+
+C# meetup
+
+###
+
+# Неизвестная кодировка возвращает HTTP 415 Problem Details.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json; charset=unknown
+
+{}
+
+###
+
+# Кодировка UTF-8 в кавычках распознаётся. Ответ HTTP 400 содержит ошибки обязательных полей.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json; charset="utf-8"
+
+{}
+
+###
+
+# US-ASCII отклоняется с HTTP 415: кириллица не должна сохраняться как знаки вопроса.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json; charset=us-ascii
+Accept: text/html
+
+{
+  "title": "Встреча разработчиков",
+  "startAt": "2026-12-01T18:00:00Z",
+  "endAt": "2026-12-01T19:00:00Z"
+}
+
+###
+
+# Заголовок с UTF-16 отклоняется с HTTP 415 до чтения тела независимо от его байтов.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json; charset="utf-16"
+
+{}
+
+###
+
+# Неподдерживаемый метод возвращает HTTP 405 Problem Details и заголовок Allow с GET и POST.
+PATCH {{EventApi_HostAddress}}/events
+
+###
+
+# Неизвестный маршрут возвращает HTTP 404 с detail «Маршрут с указанным адресом не найден.».
+GET {{EventApi_HostAddress}}/no-such-route
+Accept: application/problem+json
+
+###
+
+# Путь с id вне формата GUID возвращает тот же HTTP 404 об отсутствии маршрута.
+GET {{EventApi_HostAddress}}/events/not-a-guid
+Accept: text/html
+
+###
+
+# Отсутствующий GUID возвращает HTTP 404 с detail «Событие с указанным идентификатором не найдено.».
+GET {{EventApi_HostAddress}}/events/00000000-0000-0000-0000-000000000000
+Accept: text/html
