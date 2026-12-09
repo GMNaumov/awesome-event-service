@@ -55,11 +55,37 @@ Content-Type: application/json
 ###
 
 # Без обязательных полей ожидается HTTP 400 с ключами title, startAt и endAt в errors.
+# Сообщения: «Название события не должно быть пустым или состоять только из пробелов.»,
+# «Укажите дату начала.», «Укажите дату окончания.» соответственно.
 POST {{EventApi_HostAddress}}/events
 Content-Type: application/json
 Accept: application/problem+json
 
 {}
+
+###
+
+# Явные null возвращают HTTP 400 с теми же русскими сообщениями обязательных полей.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json
+
+{
+  "title": null,
+  "startAt": null,
+  "endAt": null
+}
+
+###
+
+# Пустое название возвращает HTTP 400: «Название события не должно быть пустым или состоять только из пробелов.»
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json
+
+{
+  "title": "",
+  "startAt": "2026-12-01T18:00:00Z",
+  "endAt": "2026-12-01T19:00:00Z"
+}
 
 ###
 
@@ -76,6 +102,8 @@ Content-Type: application/json
 ###
 
 # Проверка нескольких полей сразу. Ожидается HTTP 400 с ошибками title и startAt.
+# Для title: «Название события не должно быть пустым или состоять только из пробелов.»
+# Для startAt: «Дата начала должна содержать информацию о часовом поясе.»
 POST {{EventApi_HostAddress}}/events
 Content-Type: application/json
 Accept: text/html

@@ -4,14 +4,14 @@ namespace EventApi.Events.Contracts;
 
 public class EventRequest
 {
-    [Required]
+    [Required(ErrorMessage = "Название события не должно быть пустым или состоять только из пробелов.")]
     public string? Title { get; init; }
 
     public string? Description { get; init; }
 
-    [Required]
+    [Required(ErrorMessage = "Укажите дату начала.")]
     public DateTime? StartAt { get; init; }
 
-    [Required]
+    [Required(ErrorMessage = "Укажите дату окончания.")]
     public DateTime? EndAt { get; init; }
 }
