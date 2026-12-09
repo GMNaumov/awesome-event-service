@@ -180,6 +180,18 @@ PATCH {{EventApi_HostAddress}}/events
 
 ###
 
-# Путь с id вне формата GUID возвращает HTTP 404. Поле detail сообщает об отсутствии маршрута.
-GET {{EventApi_HostAddress}}/events/unknown-route
+# Неизвестный маршрут возвращает HTTP 404 с detail «Маршрут с указанным адресом не найден.».
+GET {{EventApi_HostAddress}}/no-such-route
+Accept: application/problem+json
+
+###
+
+# Путь с id вне формата GUID возвращает тот же HTTP 404 об отсутствии маршрута.
+GET {{EventApi_HostAddress}}/events/not-a-guid
+Accept: text/html
+
+###
+
+# Отсутствующий GUID возвращает HTTP 404 с detail «Событие с указанным идентификатором не найдено.».
+GET {{EventApi_HostAddress}}/events/00000000-0000-0000-0000-000000000000
 Accept: text/html

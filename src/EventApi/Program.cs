@@ -33,7 +33,7 @@ builder.Services.AddProblemDetails(options =>
             StatusCodes.Status400BadRequest =>
                 "Ожидается JSON-объект с значениями ожидаемых типов.",
             StatusCodes.Status404NotFound =>
-                "Событие с указанным идентификатором не найдено.",
+                "Маршрут с указанным адресом не найден.",
             StatusCodes.Status405MethodNotAllowed =>
                 "Используйте один из доступных методов HTTP.",
             StatusCodes.Status415UnsupportedMediaType =>
