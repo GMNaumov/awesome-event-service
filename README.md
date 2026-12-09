@@ -4,6 +4,7 @@
 
 ## Структура проекта
 
+- `awesome-event-service.slnx` — solution-файл для сборки всех проектов из корня репозитория командой `dotnet build`.
 - `src/EventApi` — проект API, точка входа `Program.cs`, настройки запуска и примеры HTTP-запросов.
 - `src/EventApi/Events` — маршруты `/events`, сервис, модель события и результаты записи.
 - `src/EventApi/Events/Contracts` — типы запросов и ответов API.
@@ -28,14 +29,14 @@ docker run --rm -it --mount "type=bind,source=$PWD,target=/workspace" --workdir 
 Для Bash или Zsh (после `docker run` выше открывается Bash):
 
 ```bash
-dotnet build src/EventApi/EventApi.csproj
+dotnet build
 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/EventApi/EventApi.csproj --no-build --no-launch-profile --urls http://0.0.0.0:5247
 ```
 
 Для PowerShell, если он выбран оболочкой терминала внутри контейнера:
 
 ```powershell
-dotnet build src/EventApi/EventApi.csproj
+dotnet build
 $env:ASPNETCORE_ENVIRONMENT = "Development"
 dotnet run --project src/EventApi/EventApi.csproj --no-build --no-launch-profile --urls http://0.0.0.0:5247
 ```
