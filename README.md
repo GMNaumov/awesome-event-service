@@ -17,17 +17,27 @@
 - **Ubuntu.** Запустить Docker Engine и открыть терминал Bash. Если для доступа к Docker Engine нужны права администратора, использовать `sudo docker` в командах ниже. [Docker Engine для Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
 - **macOS.** Использовать установщик для Intel или Apple Silicon и открыть терминал. [Docker Desktop для macOS](https://docs.docker.com/desktop/setup/install/mac-install/)
 
-Перед запуском - перейти в корень репозитория и проверить командой `docker version`, что доступен сервер Docker с Linux. Все команды выполняется в PowerShell, Bash или Zsh (в зависимости от операционной системы). Используется образ из [конфигурации Dev Container](.devcontainer/devcontainer.json), подключает исходники в `/workspace` и публикует порт `5247` на хосте.
+Перед запуском — перейти в корень репозитория и проверить командой `docker version`, что доступен сервер Docker с Linux. Команда `docker run` ниже выполняется на хосте в PowerShell, Bash или Zsh (в зависимости от операционной системы). Она использует образ из [конфигурации Dev Container](.devcontainer/devcontainer.json), подключает исходники в `/workspace`, публикует порт `5247` на хосте и открывает Bash внутри контейнера.
 
 ```sh
 docker run --rm -it --mount "type=bind,source=$PWD,target=/workspace" --workdir /workspace --publish 127.0.0.1:5247:5247 --entrypoint bash mcr.microsoft.com/devcontainers/dotnet:10.0-noble
 ```
 
-В открывшейся оболочке контейнера выполнить команду для сборки проект и запуска API в окружении `Development`, в котором доступны Swagger UI и OpenAPI. `dotnet build` также восстановит зависимости NuGet.
+Внутри контейнера из корня репозитория выполнить команды для сборки проекта и запуска API в окружении `Development`, в котором доступны Swagger UI и OpenAPI. `dotnet build` также восстановит зависимости NuGet. Выбрать вариант для используемой оболочки.
+
+Для Bash или Zsh (после `docker run` выше открывается Bash):
 
 ```bash
 dotnet build src/EventApi/EventApi.csproj
 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/EventApi/EventApi.csproj --no-build --no-launch-profile --urls http://0.0.0.0:5247
+```
+
+Для PowerShell, если он выбран оболочкой терминала внутри контейнера:
+
+```powershell
+dotnet build src/EventApi/EventApi.csproj
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+dotnet run --project src/EventApi/EventApi.csproj --no-build --no-launch-profile --urls http://0.0.0.0:5247
 ```
 
 При работе в VS Code, можно открыть проект командой **Dev Containers: Reopen in Container**, выполнить те же команды сборки и запуска во встроенном терминале и пробросить порт `5247` на вкладке **Ports**.
