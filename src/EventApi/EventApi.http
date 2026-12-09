@@ -1,5 +1,10 @@
 @EventApi_HostAddress = http://localhost:5247
 
+# Во всех ответах Problem Details проверяйте русские title и detail, status, instance и traceId.
+# Для валидации title — «Ошибка валидации», для остальных 400 — «Некорректный запрос».
+# Для 404 title — «Ресурс не найден», для 405 — «Метод не поддерживается»,
+# для 415 — «Неподдерживаемый тип содержимого» (в том числе при Accept: text/html).
+
 # Swagger UI (Development)
 GET {{EventApi_HostAddress}}/swagger/index.html
 Accept: text/html

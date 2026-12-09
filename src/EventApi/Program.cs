@@ -26,6 +26,17 @@ builder.Services.AddProblemDetails(options =>
         var problem = context.ProblemDetails;
         var request = context.HttpContext.Request;
         problem.Instance ??= request.PathBase.Add(request.Path).ToUriComponent();
+        problem.Title = problem.Status switch
+        {
+            StatusCodes.Status400BadRequest when problem is HttpValidationProblemDetails =>
+                "Ошибка валидации",
+            StatusCodes.Status400BadRequest => "Некорректный запрос",
+            StatusCodes.Status404NotFound => "Ресурс не найден",
+            StatusCodes.Status405MethodNotAllowed => "Метод не поддерживается",
+            StatusCodes.Status415UnsupportedMediaType => "Неподдерживаемый тип содержимого",
+            StatusCodes.Status500InternalServerError => "Внутренняя ошибка сервера",
+            _ => "Ошибка при обработке запроса"
+        };
         problem.Detail ??= problem.Status switch
         {
             StatusCodes.Status400BadRequest when problem is HttpValidationProblemDetails =>
@@ -38,6 +49,8 @@ builder.Services.AddProblemDetails(options =>
                 "Используйте один из доступных методов HTTP.",
             StatusCodes.Status415UnsupportedMediaType =>
                 "Отправьте тело запроса в формате JSON с заголовком Content-Type: application/json и кодировкой UTF-8.",
+            StatusCodes.Status500InternalServerError =>
+                "При обработке запроса произошла внутренняя ошибка сервера. Повторите попытку позже.",
             _ => null
         };
     };
