@@ -19,6 +19,8 @@ builder.Services.AddOpenApi(options => options.AddSchemaTransformer((schema, con
 
     return Task.CompletedTask;
 }));
+// Регистрируем первым, чтобы возвращать JSON Problem Details независимо от Accept.
+builder.Services.AddSingleton<IProblemDetailsWriter, FallbackProblemDetailsWriter>();
 builder.Services.AddProblemDetails(options =>
 {
     options.CustomizeProblemDetails = context =>
@@ -55,8 +57,7 @@ builder.Services.AddProblemDetails(options =>
         };
     };
 });
-builder.Services.AddSingleton<IProblemDetailsWriter, FallbackProblemDetailsWriter>();
-builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
 builder.Services.AddSingleton<IEventService, InMemoryEventService>();
 
 var app = builder.Build();

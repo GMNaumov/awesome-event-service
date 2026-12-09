@@ -183,10 +183,28 @@ null
 
 ###
 
+# Ошибки чтения тела также возвращают HTTP 400 Problem Details при Accept: text/html.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json
+Accept: text/html
+
+{"title":
+
+###
+
 # Неподдерживаемый тип тела запроса возвращает HTTP 415 Problem Details.
 POST {{EventApi_HostAddress}}/events
 Content-Type: text/plain
 Accept: application/problem+json
+
+C# meetup
+
+###
+
+# При Accept: text/html сохраняются HTTP 415 и JSON Problem Details.
+POST {{EventApi_HostAddress}}/events
+Content-Type: text/plain
+Accept: text/html
 
 C# meetup
 
