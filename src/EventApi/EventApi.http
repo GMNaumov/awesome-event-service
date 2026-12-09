@@ -123,6 +123,30 @@ Accept: text/html
 
 ###
 
+# Дата окончания без часового пояса возвращает HTTP 400 с ошибкой endAt.
+# Сообщение: «Дата окончания должна содержать информацию о часовом поясе.»
+PUT {{EventApi_HostAddress}}/events/{{createEvent.response.body.$.id}}
+Content-Type: application/json
+
+{
+  "title": "ASP.NET Core meetup",
+  "startAt": "2026-12-02T19:00:00Z",
+  "endAt": "2026-12-02T20:00:00"
+}
+
+###
+
+# Отсутствие title не мешает проверке порядка дат. Ожидается HTTP 400 с ошибками title и endAt.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json
+
+{
+  "startAt": "2026-12-02T19:00:00Z",
+  "endAt": "2026-12-02T18:00:00Z"
+}
+
+###
+
 # При окончании раньше начала ожидается HTTP 400 с ошибкой endAt.
 PUT {{EventApi_HostAddress}}/events/{{createEvent.response.body.$.id}}
 Content-Type: application/json

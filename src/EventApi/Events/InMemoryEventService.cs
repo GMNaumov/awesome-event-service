@@ -86,31 +86,20 @@ public class InMemoryEventService : IEventService
     private static Dictionary<string, string[]> Validate(EventRequest request)
     {
         var validationResults = new List<ValidationResult>();
-        Validator.TryValidateObject(request, new ValidationContext(request), validationResults, validateAllProperties: true);
+        // TryValidateObject пропускает IValidatableObject при ошибках атрибутов свойств.
+        // Проверяем оба набора правил, чтобы вернуть все ошибки одним ответом.
+        foreach (var property in typeof(EventRequest).GetProperties())
+        {
+            var context = new ValidationContext(request) { MemberName = property.Name };
+            Validator.TryValidateProperty(property.GetValue(request), context, validationResults);
+        }
 
-        var errors = validationResults
+        validationResults.AddRange(request.Validate(new ValidationContext(request)));
+
+        return validationResults
             .SelectMany(result => result.MemberNames.Select(name => (Name: name, result.ErrorMessage)))
             .GroupBy(error => error.Name)
             .ToDictionary(group => group.Key, group => group.Select(error => error.ErrorMessage!).ToArray());
-
-        if (request.StartAt is { Kind: DateTimeKind.Unspecified })
-        {
-            errors[nameof(request.StartAt)] = ["Дата начала должна содержать информацию о часовом поясе."];
-        }
-
-        if (request.EndAt is { Kind: DateTimeKind.Unspecified })
-        {
-            errors[nameof(request.EndAt)] = ["Дата окончания должна содержать информацию о часовом поясе."];
-        }
-
-        if (request.StartAt is { Kind: not DateTimeKind.Unspecified } startAt &&
-            request.EndAt is { Kind: not DateTimeKind.Unspecified } endAt &&
-            endAt.ToUniversalTime() <= startAt.ToUniversalTime())
-        {
-            errors[nameof(request.EndAt)] = ["Дата окончания должна быть позже даты начала."];
-        }
-
-        return errors;
     }
 
     private static EventResponse ToResponse(Event source) => new()
