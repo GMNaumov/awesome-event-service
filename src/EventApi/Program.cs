@@ -69,7 +69,6 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
         : StatusCodes.Status500InternalServerError
 });
 app.UseStatusCodePages();
-app.UseHttpsRedirection();
 
 app.Use(async (context, next) =>
 {
