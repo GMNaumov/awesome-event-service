@@ -81,7 +81,11 @@ app.Use(async (context, next) =>
         var charset = HeaderUtilities.RemoveQuotes(contentType.Charset);
         try
         {
-            _ = Encoding.GetEncoding(charset.Value!);
+            if (Encoding.GetEncoding(charset.Value!).CodePage != Encoding.UTF8.CodePage)
+            {
+                context.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType;
+                return;
+            }
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException)
         {

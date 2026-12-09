@@ -159,6 +159,18 @@ Content-Type: application/json
 
 ###
 
+# Обновление с US-ASCII отклоняется с HTTP 415 до чтения тела и не меняет событие.
+PUT {{EventApi_HostAddress}}/events/{{createEvent.response.body.$.id}}
+Content-Type: application/json; charset=us-ascii
+
+{
+  "title": "Rejected update",
+  "startAt": "2026-12-02T19:00:00Z",
+  "endAt": "2026-12-02T20:30:00Z"
+}
+
+###
+
 DELETE {{EventApi_HostAddress}}/events/{{createEvent.response.body.$.id}}
 
 ###
@@ -247,6 +259,27 @@ Content-Type: application/json; charset=unknown
 # Кодировка UTF-8 в кавычках распознаётся. Ответ HTTP 400 содержит ошибки обязательных полей.
 POST {{EventApi_HostAddress}}/events
 Content-Type: application/json; charset="utf-8"
+
+{}
+
+###
+
+# US-ASCII отклоняется с HTTP 415: кириллица не должна сохраняться как знаки вопроса.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json; charset=us-ascii
+Accept: text/html
+
+{
+  "title": "Встреча разработчиков",
+  "startAt": "2026-12-01T18:00:00Z",
+  "endAt": "2026-12-01T19:00:00Z"
+}
+
+###
+
+# Заголовок с UTF-16 отклоняется с HTTP 415 до чтения тела независимо от его байтов.
+POST {{EventApi_HostAddress}}/events
+Content-Type: application/json; charset="utf-16"
 
 {}
 
