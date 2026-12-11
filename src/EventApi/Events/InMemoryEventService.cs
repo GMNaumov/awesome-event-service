@@ -18,11 +18,24 @@ public class InMemoryEventService : IEventService
 
         lock (sync)
         {
-            return Task.FromResult(events.Values
-                .Where(storedEvent =>
-                    (title is null || storedEvent.Title.Contains(title, StringComparison.OrdinalIgnoreCase)) &&
-                    (fromUtc is null || storedEvent.StartAt >= fromUtc.Value) &&
-                    (toUtc is null || storedEvent.EndAt <= toUtc.Value))
+            IEnumerable<Event> query = events.Values;
+
+            if (title is not null)
+            {
+                query = query.Where(storedEvent => storedEvent.Title.Contains(title, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (fromUtc is not null)
+            {
+                query = query.Where(storedEvent => storedEvent.StartAt >= fromUtc.Value);
+            }
+
+            if (toUtc is not null)
+            {
+                query = query.Where(storedEvent => storedEvent.EndAt <= toUtc.Value);
+            }
+
+            return Task.FromResult(query
                 .Select(ToResponse)
                 .ToArray());
         }

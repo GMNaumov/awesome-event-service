@@ -72,6 +72,24 @@ Accept: application/json
 
 ###
 
+# Название не совпадает, хотя обе даты подходят: ожидается пустой массив.
+GET {{EventApi_HostAddress}}/events?title=no-such-event&from=2026-12-01T18:00:00Z&to=2026-12-01T19:00:00Z
+Accept: application/json
+
+###
+
+# Название и to подходят, но начало раньше from: ожидается пустой массив.
+GET {{EventApi_HostAddress}}/events?title=MEET&from=2026-12-01T18:00:01Z&to=2026-12-01T19:00:00Z
+Accept: application/json
+
+###
+
+# Название и from подходят, но окончание позже to: ожидается пустой массив.
+GET {{EventApi_HostAddress}}/events?title=MEET&from=2026-12-01T18:00:00Z&to=2026-12-01T18:59:59Z
+Accept: application/json
+
+###
+
 # Начало события раньше from: ожидается HTTP 200 и пустой массив на свежем запуске.
 GET {{EventApi_HostAddress}}/events?from=2026-12-01T18:00:01Z
 Accept: application/json
