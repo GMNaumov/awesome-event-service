@@ -10,6 +10,7 @@ public class InMemoryEventService : IEventService
 
     public Task<EventResponse[]> GetAllAsync(
         string? title = null, DateTime? from = null, DateTime? to = null,
+        int page = 1, int pageSize = 10,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -35,7 +36,14 @@ public class InMemoryEventService : IEventService
                 query = query.Where(storedEvent => storedEvent.EndAt <= toUtc.Value);
             }
 
+            // Ограничиваем смещение размером хранилища, чтобы избежать переполнения int.
+            var offset = (int)Math.Min((long)(page - 1) * pageSize, events.Count);
+
             return Task.FromResult(query
+                .OrderBy(storedEvent => storedEvent.StartAt)
+                .ThenBy(storedEvent => storedEvent.Id)
+                .Skip(offset)
+                .Take(pageSize)
                 .Select(ToResponse)
                 .ToArray());
         }

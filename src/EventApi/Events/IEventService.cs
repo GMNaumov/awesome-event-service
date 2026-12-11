@@ -6,6 +6,7 @@ public interface IEventService
 {
     Task<EventResponse[]> GetAllAsync(
         string? title = null, DateTime? from = null, DateTime? to = null,
+        int page = 1, int pageSize = 10,
         CancellationToken cancellationToken = default);
     Task<EventResponse?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<EventWriteResult> CreateAsync(EventRequest request, CancellationToken cancellationToken = default);
