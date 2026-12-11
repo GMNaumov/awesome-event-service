@@ -15,8 +15,7 @@ internal static class EventEndpoints
             .ProducesProblem(StatusCodes.Status500InternalServerError);
 
         events.MapGet("", GetAllAsync)
-            .ProducesValidationProblem()
-            .ProducesProblem(StatusCodes.Status400BadRequest);
+            .ProducesValidationProblem();
 
         events.MapGet("/{id:guid}", GetByIdAsync)
             .WithName(GetEventByIdRoute)

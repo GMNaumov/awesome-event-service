@@ -19,6 +19,8 @@ Accept: text/html
 
 ###
 
+# OpenAPI: ответ 400 для GET /events описан схемой HttpValidationProblemDetails с полем errors.
+# errors не входит в required: ошибки разбора параметров возвращаются без этого поля.
 GET {{EventApi_HostAddress}}/openapi/v1.json
 Accept: application/json
 
