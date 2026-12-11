@@ -189,35 +189,56 @@ public sealed class EventApiTests : IDisposable
         entry.Exception!.StackTrace.Should().NotBeNullOrWhiteSpace();
     }
 
+    public static TheoryData<string, string> NonZeroOffsetDates => new()
+    {
+        { "2026-12-01T21:00:00+03:00", "2026-12-01T22:00:00+03:00" },
+        { "2026-12-01T13:00:00-05:00", "2026-12-01T14:00:00-05:00" }
+    };
+
     [Theory]
-    [InlineData("2026-12-01T21:00:00+03:00", "2026-12-01T22:00:00+03:00", false)]
-    [InlineData("2026-12-01T13:00:00-05:00", "2026-12-01T14:00:00-05:00", true)]
-    public async Task WriteAndFilter_WithNonZeroOffset_UsesUtc(string startAt, string endAt, bool update)
+    [MemberData(nameof(NonZeroOffsetDates))]
+    public async Task CreateEvent_WithNonZeroOffset_ReturnsUtcDates(string startAt, string endAt)
+    {
+        var request = new { title = "Offset event", startAt, endAt };
+
+        using var response = await client.PostAsJsonAsync("/events", request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var saved = (await response.Content.ReadFromJsonAsync<EventResponse>())!;
+        saved.Id.Should().NotBeEmpty();
+        AssertUtcDates(saved);
+    }
+
+    [Theory]
+    [MemberData(nameof(NonZeroOffsetDates))]
+    public async Task UpdateEvent_WithNonZeroOffset_ReturnsUtcDatesAndPreservesId(string startAt, string endAt)
     {
         var original = await CreateEventAsync();
-        var path = update ? $"/events/{original.Id}" : "/events";
-        using var request = new HttpRequestMessage(update ? HttpMethod.Put : HttpMethod.Post, path)
-        {
-            Content = JsonContent.Create(new { title = "Offset event", startAt, endAt })
-        };
+        var request = new { title = "Offset event", startAt, endAt };
 
-        using var response = await client.SendAsync(request);
+        using var response = await client.PutAsJsonAsync($"/events/{original.Id}", request);
 
-        response.StatusCode.Should().Be(update ? HttpStatusCode.OK : HttpStatusCode.Created);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
         var saved = (await response.Content.ReadFromJsonAsync<EventResponse>())!;
-        saved.StartAt.Should().Be(new DateTime(2026, 12, 1, 18, 0, 0, DateTimeKind.Utc));
-        saved.EndAt.Should().Be(new DateTime(2026, 12, 1, 19, 0, 0, DateTimeKind.Utc));
-        saved.StartAt.Kind.Should().Be(DateTimeKind.Utc);
-        saved.EndAt.Kind.Should().Be(DateTimeKind.Utc);
-        if (update)
-        {
-            saved.Id.Should().Be(original.Id);
-        }
+        saved.Id.Should().Be(original.Id);
+        AssertUtcDates(saved);
+    }
+
+    [Theory]
+    [MemberData(nameof(NonZeroOffsetDates))]
+    public async Task GetEvents_WithNonZeroOffsetBounds_ReturnsMatchingEvent(string startAt, string endAt)
+    {
+        var created = await CreateEventAsync(ValidRequest("Offset event"));
+        await CreateEventAsync(ValidRequest("Offset event", dayOffset: -1));
+        await CreateEventAsync(ValidRequest("Offset event", dayOffset: 1));
         var query = $"/events?title=Offset&from={Uri.EscapeDataString(startAt)}&to={Uri.EscapeDataString(endAt)}";
+
         var page = (await client.GetFromJsonAsync<PaginatedResult>(query))!;
+
         page.TotalCount.Should().Be(1);
+        page.Page.Should().Be(1);
         page.Count.Should().Be(1);
-        page.Items.Should().ContainSingle().Which.Should().BeEquivalentTo(saved);
+        page.Items.Should().ContainSingle().Which.Should().BeEquivalentTo(created);
     }
 
     [Theory]
@@ -255,19 +276,55 @@ public sealed class EventApiTests : IDisposable
     }
 
     [Fact]
-    public async Task DeleteEvent_FollowingReadUpdateAndDelete_ReturnNotFound()
+    public async Task DeleteEvent_ExistingId_ReturnsNoContent()
     {
         var created = await CreateEventAsync();
         var path = $"/events/{created.Id}";
-        using var deleted = await client.DeleteAsync(path);
-        deleted.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        using var read = await client.GetAsync(path);
-        await AssertProblemAsync(read, 404, path);
-        using var updated = await client.PutAsJsonAsync(path, ValidRequest());
-        await AssertProblemAsync(updated, 404, path);
-        using var repeatedDelete = await client.DeleteAsync(path);
-        await AssertProblemAsync(repeatedDelete, 404, path);
+        using var response = await client.DeleteAsync(path);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await response.Content.ReadAsByteArrayAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetEvent_DeletedId_ReturnsNotFound()
+    {
+        var path = await CreateDeletedEventPathAsync();
+
+        using var response = await client.GetAsync(path);
+
+        await AssertProblemAsync(response, 404, path);
+    }
+
+    [Fact]
+    public async Task UpdateEvent_DeletedId_ReturnsNotFound()
+    {
+        var path = await CreateDeletedEventPathAsync();
+        var request = ValidRequest();
+
+        using var response = await client.PutAsJsonAsync(path, request);
+
+        await AssertProblemAsync(response, 404, path);
+    }
+
+    [Fact]
+    public async Task DeleteEvent_DeletedId_ReturnsNotFound()
+    {
+        var path = await CreateDeletedEventPathAsync();
+
+        using var response = await client.DeleteAsync(path);
+
+        await AssertProblemAsync(response, 404, path);
+    }
+
+    private async Task<string> CreateDeletedEventPathAsync()
+    {
+        var created = await CreateEventAsync();
+        var path = $"/events/{created.Id}";
+        using var response = await client.DeleteAsync(path);
+        response.EnsureSuccessStatusCode();
+        return path;
     }
 
     private async Task<EventResponse> CreateEventAsync(EventRequest? request = null)
@@ -286,6 +343,14 @@ public sealed class EventApiTests : IDisposable
         StartAt = new DateTime(2026, 12, 1, 18, 0, 0, DateTimeKind.Utc).AddDays(dayOffset),
         EndAt = new DateTime(2026, 12, 1, 19, 0, 0, DateTimeKind.Utc).AddDays(dayOffset)
     };
+
+    private static void AssertUtcDates(EventResponse response)
+    {
+        response.StartAt.Should().Be(new DateTime(2026, 12, 1, 18, 0, 0, DateTimeKind.Utc));
+        response.EndAt.Should().Be(new DateTime(2026, 12, 1, 19, 0, 0, DateTimeKind.Utc));
+        response.StartAt.Kind.Should().Be(DateTimeKind.Utc);
+        response.EndAt.Kind.Should().Be(DateTimeKind.Utc);
+    }
 
     private static async Task<JsonElement> AssertProblemAsync(HttpResponseMessage response, int status, string path)
     {

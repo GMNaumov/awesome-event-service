@@ -15,11 +15,12 @@ public class InMemoryEventServiceTests
         var request = CreateRequest();
 
         var result = await service.CreateAsync(request);
+        var page = await service.GetAllAsync();
 
         var saved = result.Should().BeOfType<EventWriteResult.Saved>().Which;
         saved.Response.Id.Should().NotBeEmpty();
         AssertMatchesRequest(request, saved.Response);
-        var storedEvent = (await service.GetAllAsync()).Items.Should().ContainSingle().Which;
+        var storedEvent = page.Items.Should().ContainSingle().Which;
         storedEvent.Id.Should().Be(saved.Response.Id);
         AssertMatchesRequest(request, storedEvent!);
     }
@@ -78,14 +79,15 @@ public class InMemoryEventServiceTests
         };
 
         var result = await service.UpdateAsync(created.Id, request);
+        var storedEvent = await service.GetByIdAsync(created.Id);
+        var page = await service.GetAllAsync();
 
         var saved = result.Should().BeOfType<EventWriteResult.Saved>().Which;
         saved.Response.Id.Should().Be(created.Id);
         AssertMatchesRequest(request, saved.Response);
-        var storedEvent = await service.GetByIdAsync(created.Id);
         storedEvent.Should().NotBeNull();
         AssertMatchesRequest(request, storedEvent!);
-        (await service.GetAllAsync()).Items.Should().ContainSingle();
+        AssertPage(page, [created.Id], totalCount: 1, page: 1);
     }
 
     [Fact]
@@ -96,11 +98,27 @@ public class InMemoryEventServiceTests
         var other = await CreateEventAsync(service, CreateRequest("Other event"));
 
         var result = await service.DeleteAsync(created.Id);
+        var deletedEvent = await service.GetByIdAsync(created.Id);
+        var page = await service.GetAllAsync();
 
         result.Should().BeTrue();
-        (await service.GetByIdAsync(created.Id)).Should().BeNull();
-        AssertPage(await service.GetAllAsync(), [other.Id], totalCount: 1, page: 1);
-        (await service.DeleteAsync(created.Id)).Should().BeFalse();
+        deletedEvent.Should().BeNull();
+        AssertPage(page, [other.Id], totalCount: 1, page: 1);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_PreviouslyDeletedId_ReturnsFalseWithoutChangingOtherEvents()
+    {
+        var service = new InMemoryEventService();
+        var created = await CreateEventAsync(service, CreateRequest());
+        var other = await CreateEventAsync(service, CreateRequest("Other event"));
+        await service.DeleteAsync(created.Id);
+
+        var result = await service.DeleteAsync(created.Id);
+        var page = await service.GetAllAsync();
+
+        result.Should().BeFalse();
+        AssertPage(page, [other.Id], totalCount: 1, page: 1);
     }
 
     [Theory]
@@ -269,10 +287,12 @@ public class InMemoryEventServiceTests
         var unknownId = Guid.NewGuid();
 
         var result = await service.UpdateAsync(unknownId, CreateRequest("Updated", dayOffset: 1));
+        var unknownEvent = await service.GetByIdAsync(unknownId);
+        var page = await service.GetAllAsync();
 
         result.Should().BeOfType<EventWriteResult.NotFound>();
-        (await service.GetByIdAsync(unknownId)).Should().BeNull();
-        var storedEvent = (await service.GetAllAsync()).Items.Should().ContainSingle().Which;
+        unknownEvent.Should().BeNull();
+        var storedEvent = page.Items.Should().ContainSingle().Which;
         storedEvent!.Id.Should().Be(created.Id);
         AssertMatchesRequest(request, storedEvent!);
     }
@@ -322,13 +342,14 @@ public class InMemoryEventServiceTests
         var service = new InMemoryEventService();
 
         var result = await service.CreateAsync(request);
+        var page = await service.GetAllAsync();
 
         var invalid = result.Should().BeOfType<EventWriteResult.Invalid>().Which;
         invalid.Errors.Keys.Should().BeEquivalentTo(expectedFields);
         invalid.Errors.Values.Should().OnlyContain(errors => errors.Length > 0);
         invalid.Errors.Values.SelectMany(errors => errors).Should()
             .OnlyContain(error => !string.IsNullOrWhiteSpace(error));
-        AssertPage(await service.GetAllAsync(), [], totalCount: 0, page: 1);
+        AssertPage(page, [], totalCount: 0, page: 1);
     }
 
     [Theory]
@@ -348,15 +369,16 @@ public class InMemoryEventServiceTests
         };
 
         var result = await service.UpdateAsync(created.Id, request);
+        var storedEvent = await service.GetByIdAsync(created.Id);
+        var page = await service.GetAllAsync();
 
         var invalid = result.Should().BeOfType<EventWriteResult.Invalid>().Which;
         var error = invalid.Errors.Should().ContainSingle().Which;
         error.Key.Should().Be(nameof(EventRequest.EndAt));
         error.Value.Should().ContainSingle().Which.Should().Be("Дата окончания должна быть позже даты начала.");
-        var storedEvent = await service.GetByIdAsync(created.Id);
         storedEvent.Should().NotBeNull();
         AssertMatchesRequest(originalRequest, storedEvent!);
-        AssertPage(await service.GetAllAsync(), [created.Id], totalCount: 1, page: 1);
+        AssertPage(page, [created.Id], totalCount: 1, page: 1);
     }
 
     public static TheoryData<DateTime, DateTime> ValidDateRanges => new()
@@ -374,22 +396,52 @@ public class InMemoryEventServiceTests
 
     [Theory]
     [MemberData(nameof(ValidDateRanges))]
-    public async Task CreateAndUpdateAsync_BoundaryDates_PreserveDatesAndSupportInclusiveFilters(
-        DateTime startAt, DateTime endAt)
+    public async Task CreateAsync_BoundaryDates_ReturnsAndStoresDates(DateTime startAt, DateTime endAt)
     {
         var service = new InMemoryEventService();
         var request = new EventRequest { Title = "Boundary event", StartAt = startAt, EndAt = endAt };
 
-        var created = await CreateEventAsync(service, request);
-        AssertMatchesRequest(request, created);
-        AssertPage(await service.GetAllAsync(from: startAt, to: endAt), [created.Id], totalCount: 1, page: 1);
+        var result = await service.CreateAsync(request);
+        var page = await service.GetAllAsync();
 
+        var saved = result.Should().BeOfType<EventWriteResult.Saved>().Which.Response;
+        saved.Id.Should().NotBeEmpty();
+        AssertMatchesRequest(request, saved);
+        AssertPage(page, [saved.Id], totalCount: 1, page: 1);
+        page.Items.Should().ContainSingle().Which.Should().BeEquivalentTo(saved);
+    }
+
+    [Theory]
+    [MemberData(nameof(ValidDateRanges))]
+    public async Task UpdateAsync_BoundaryDates_ReturnsAndStoresDatesWithOriginalId(DateTime startAt, DateTime endAt)
+    {
+        var service = new InMemoryEventService();
         var existing = await CreateEventAsync(service, CreateRequest());
-        var updated = (await service.UpdateAsync(existing.Id, request)).Should()
-            .BeOfType<EventWriteResult.Saved>().Which.Response;
+        var request = new EventRequest { Title = "Boundary event", StartAt = startAt, EndAt = endAt };
+
+        var result = await service.UpdateAsync(existing.Id, request);
+        var storedEvent = await service.GetByIdAsync(existing.Id);
+        var page = await service.GetAllAsync();
+
+        var updated = result.Should().BeOfType<EventWriteResult.Saved>().Which.Response;
         updated.Id.Should().Be(existing.Id);
         AssertMatchesRequest(request, updated);
-        (await service.GetByIdAsync(existing.Id)).Should().BeEquivalentTo(updated);
+        storedEvent.Should().BeEquivalentTo(updated);
+        AssertPage(page, [existing.Id], totalCount: 1, page: 1);
+    }
+
+    [Theory]
+    [MemberData(nameof(ValidDateRanges))]
+    public async Task GetAllAsync_BoundaryDates_IncludesEventOnBothBounds(DateTime startAt, DateTime endAt)
+    {
+        var service = new InMemoryEventService();
+        var request = new EventRequest { Title = "Boundary event", StartAt = startAt, EndAt = endAt };
+        var created = await CreateEventAsync(service, request);
+
+        var result = await service.GetAllAsync(from: startAt, to: endAt);
+
+        AssertPage(result, [created.Id], totalCount: 1, page: 1);
+        AssertMatchesRequest(request, result.Items[0]);
     }
 
     [Fact]
