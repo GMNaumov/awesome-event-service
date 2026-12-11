@@ -43,6 +43,8 @@ builder.Services.AddProblemDetails(options =>
         {
             StatusCodes.Status400BadRequest when problem is HttpValidationProblemDetails =>
                 "Исправьте ошибки валидации.",
+            StatusCodes.Status400BadRequest when HttpMethods.IsGet(request.Method) =>
+                "Проверьте параметры строки запроса: page и pageSize должны быть целыми числами, from и to — датами в формате ISO 8601 с часовым поясом.",
             StatusCodes.Status400BadRequest =>
                 "Ожидается JSON-объект с значениями ожидаемых типов.",
             StatusCodes.Status404NotFound =>

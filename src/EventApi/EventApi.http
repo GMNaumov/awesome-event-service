@@ -6,6 +6,8 @@
 
 # Во всех ответах Problem Details проверяйте русские title и detail, status, instance и traceId.
 # Для валидации title — «Ошибка валидации», для остальных 400 — «Некорректный запрос».
+# Для ошибок разбора параметров GET поле detail содержит подсказку о типах page/pageSize и from/to.
+# Ожидается «Проверьте параметры строки запроса: page и pageSize должны быть целыми числами, from и to — датами в формате ISO 8601 с часовым поясом.»
 # Для 404 title — «Ресурс не найден», для 405 — «Метод не поддерживается»,
 # для 415 — «Неподдерживаемый тип содержимого» (в том числе при Accept: text/html).
 # Необработанные исключения возвращают HTTP 500 с title «Внутренняя ошибка сервера».
@@ -94,13 +96,13 @@ Accept: application/problem+json
 
 ###
 
-# Нецелое значение page: HTTP 400 Problem Details.
+# Нецелое значение page: HTTP 400 Problem Details с подсказкой о параметрах строки запроса.
 GET {{EventApi_HostAddress}}/events?page=not-a-number
 Accept: application/problem+json
 
 ###
 
-# Значение за пределами int: HTTP 400 Problem Details и при Accept: text/html.
+# Значение за пределами int: HTTP 400 с той же подсказкой и при Accept: text/html.
 GET {{EventApi_HostAddress}}/events?pageSize=2147483648
 Accept: text/html
 
@@ -167,13 +169,13 @@ Accept: application/json
 
 ###
 
-# Некорректная дата from возвращает HTTP 400 Problem Details.
+# Некорректная дата from: HTTP 400 Problem Details с подсказкой о параметрах строки запроса.
 GET {{EventApi_HostAddress}}/events?from=not-a-date
 Accept: application/problem+json
 
 ###
 
-# Некорректная дата to возвращает HTTP 400 Problem Details и при Accept: text/html.
+# Некорректная дата to: HTTP 400 с той же подсказкой и при Accept: text/html.
 GET {{EventApi_HostAddress}}/events?to=not-a-date
 Accept: text/html
 
