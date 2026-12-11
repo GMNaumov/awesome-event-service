@@ -113,3 +113,6 @@ if (app.Environment.IsDevelopment())
 app.MapEventEndpoints();
 
 app.Run();
+
+// Точка входа доступна интеграционным тестам через WebApplicationFactory.
+public partial class Program { }
