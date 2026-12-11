@@ -1,6 +1,8 @@
 @EventApi_HostAddress = http://localhost:5247
 
 # HTTP-запросы обрабатываются без перенаправления на HTTPS.
+# GET /events возвращает объект: totalCount — количество после фильтрации до пагинации,
+# items — массив событий, page — номер страницы, count — фактическое количество в items.
 
 # Во всех ответах Problem Details проверяйте русские title и detail, status, instance и traceId.
 # Для валидации title — «Ошибка валидации», для остальных 400 — «Некорректный запрос».
@@ -42,19 +44,20 @@ Content-Type: application/json
 ###
 
 # Без параметров возвращается первая страница (page=1, pageSize=10).
-# События упорядочены по startAt, затем по id. Список содержит созданное событие.
+# События в items упорядочены по startAt, затем по id. Массив содержит созданное событие.
+# На свежем запуске totalCount=1, page=1, count=1 (при pageSize=10).
 GET {{EventApi_HostAddress}}/events
 Accept: application/json
 
 ###
 
-# Первая страница размером в одно событие содержит созданное событие на свежем запуске.
+# Первая страница размером в одно событие: totalCount=1, page=1, count=1; items содержит событие.
 GET {{EventApi_HostAddress}}/events?page=1&pageSize=1
 Accept: application/json
 
 ###
 
-# Вторая страница при одном созданном событии: HTTP 200 и пустой массив.
+# Вторая страница при одном созданном событии: totalCount=1, items=[], page=2, count=0.
 GET {{EventApi_HostAddress}}/events?page=2&pageSize=1
 Accept: application/json
 
@@ -71,13 +74,13 @@ Accept: application/json
 
 ###
 
-# Большие допустимые int не вызывают переполнение: HTTP 200 и пустой массив.
+# Большие допустимые int не вызывают переполнение: totalCount=1, items=[], page=2147483647, count=0.
 GET {{EventApi_HostAddress}}/events?page=2147483647&pageSize=2147483647
 Accept: application/json
 
 ###
 
-# Пагинация применяется после фильтрации: ожидается созданное событие.
+# Пагинация применяется после фильтрации: totalCount=1, page=1, count=1; items содержит событие.
 GET {{EventApi_HostAddress}}/events?title=MEET&from=2026-12-01T18:00:00Z&to=2026-12-01T19:00:00Z&page=1&pageSize=1
 Accept: application/json
 
@@ -126,37 +129,37 @@ Accept: application/json
 
 ###
 
-# Название не совпадает, хотя обе даты подходят: ожидается пустой массив.
+# Название не совпадает, хотя обе даты подходят: ожидаются totalCount=0, items=[], count=0.
 GET {{EventApi_HostAddress}}/events?title=no-such-event&from=2026-12-01T18:00:00Z&to=2026-12-01T19:00:00Z
 Accept: application/json
 
 ###
 
-# Название и to подходят, но начало раньше from: ожидается пустой массив.
+# Название и to подходят, но начало раньше from: ожидаются totalCount=0, items=[], count=0.
 GET {{EventApi_HostAddress}}/events?title=MEET&from=2026-12-01T18:00:01Z&to=2026-12-01T19:00:00Z
 Accept: application/json
 
 ###
 
-# Название и from подходят, но окончание позже to: ожидается пустой массив.
+# Название и from подходят, но окончание позже to: ожидаются totalCount=0, items=[], count=0.
 GET {{EventApi_HostAddress}}/events?title=MEET&from=2026-12-01T18:00:00Z&to=2026-12-01T18:59:59Z
 Accept: application/json
 
 ###
 
-# Начало события раньше from: ожидается HTTP 200 и пустой массив на свежем запуске.
+# Начало события раньше from: ожидаются HTTP 200, totalCount=0, items=[], count=0 на свежем запуске.
 GET {{EventApi_HostAddress}}/events?from=2026-12-01T18:00:01Z
 Accept: application/json
 
 ###
 
-# Окончание события позже to: ожидается HTTP 200 и пустой массив на свежем запуске.
+# Окончание события позже to: ожидаются HTTP 200, totalCount=0, items=[], count=0 на свежем запуске.
 GET {{EventApi_HostAddress}}/events?to=2026-12-01T18:59:59Z
 Accept: application/json
 
 ###
 
-# Нет совпадений по названию: ожидается HTTP 200 и пустой массив.
+# Нет совпадений по названию: ожидаются HTTP 200, totalCount=0, items=[], count=0.
 GET {{EventApi_HostAddress}}/events?title=no-such-event
 Accept: application/json
 

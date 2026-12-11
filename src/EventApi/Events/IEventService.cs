@@ -4,7 +4,7 @@ namespace EventApi.Events;
 
 public interface IEventService
 {
-    Task<EventResponse[]> GetAllAsync(
+    Task<PaginatedResult> GetAllAsync(
         string? title = null, DateTime? from = null, DateTime? to = null,
         int page = 1, int pageSize = 10,
         CancellationToken cancellationToken = default);

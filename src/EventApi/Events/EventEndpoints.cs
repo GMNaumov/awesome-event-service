@@ -33,7 +33,7 @@ internal static class EventEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
     }
 
-    private static async Task<Results<Ok<EventResponse[]>, ValidationProblem>> GetAllAsync(
+    private static async Task<Results<Ok<PaginatedResult>, ValidationProblem>> GetAllAsync(
         string? title, DateTime? from, DateTime? to,
         IEventService service, CancellationToken cancellationToken,
         int page = 1, int pageSize = 10)

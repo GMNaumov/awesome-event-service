@@ -8,7 +8,7 @@ public class InMemoryEventService : IEventService
     private readonly Dictionary<Guid, Event> events = new();
     private readonly Lock sync = new();
 
-    public Task<EventResponse[]> GetAllAsync(
+    public Task<PaginatedResult> GetAllAsync(
         string? title = null, DateTime? from = null, DateTime? to = null,
         int page = 1, int pageSize = 10,
         CancellationToken cancellationToken = default)
@@ -36,16 +36,24 @@ public class InMemoryEventService : IEventService
                 query = query.Where(storedEvent => storedEvent.EndAt <= toUtc.Value);
             }
 
-            // Ограничиваем смещение размером хранилища, чтобы избежать переполнения int.
-            var offset = (int)Math.Min((long)(page - 1) * pageSize, events.Count);
+            var totalCount = query.Count();
+            // Ограничиваем смещение количеством совпадений, чтобы избежать переполнения int.
+            var offset = (int)Math.Min((long)(page - 1) * pageSize, totalCount);
 
-            return Task.FromResult(query
+            var items = query
                 .OrderBy(storedEvent => storedEvent.StartAt)
                 .ThenBy(storedEvent => storedEvent.Id)
                 .Skip(offset)
                 .Take(pageSize)
                 .Select(ToResponse)
-                .ToArray());
+                .ToArray();
+
+            return Task.FromResult(new PaginatedResult
+            {
+                TotalCount = totalCount,
+                Items = items,
+                Page = page
+            });
         }
     }
 
