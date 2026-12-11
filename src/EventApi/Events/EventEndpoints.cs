@@ -14,7 +14,8 @@ internal static class EventEndpoints
             .WithTags("EventApi")
             .ProducesProblem(StatusCodes.Status500InternalServerError);
 
-        events.MapGet("", GetAllAsync);
+        events.MapGet("", GetAllAsync)
+            .ProducesProblem(StatusCodes.Status400BadRequest);
 
         events.MapGet("/{id:guid}", GetByIdAsync)
             .WithName(GetEventByIdRoute)
@@ -32,9 +33,10 @@ internal static class EventEndpoints
     }
 
     private static async Task<Ok<EventResponse[]>> GetAllAsync(
+        string? title, DateTime? from, DateTime? to,
         IEventService service, CancellationToken cancellationToken)
     {
-        return TypedResults.Ok(await service.GetAllAsync(cancellationToken));
+        return TypedResults.Ok(await service.GetAllAsync(title, from, to, cancellationToken));
     }
 
     private static async Task<Results<Ok<EventResponse>, ProblemHttpResult>> GetByIdAsync(

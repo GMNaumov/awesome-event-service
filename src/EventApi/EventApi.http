@@ -47,6 +47,61 @@ Accept: application/json
 
 ###
 
+# Частичное совпадение без учёта регистра: список содержит C# meetup.
+GET {{EventApi_HostAddress}}/events?title=MEET
+Accept: application/json
+
+###
+
+# Начало не раньше from (включительно): созданное событие входит в результат.
+GET {{EventApi_HostAddress}}/events?from=2026-12-01T18:00:00Z
+Accept: application/json
+
+###
+
+# Окончание не позже to (включительно): созданное событие входит в результат.
+GET {{EventApi_HostAddress}}/events?to=2026-12-01T19:00:00Z
+Accept: application/json
+
+###
+
+# Все фильтры применяются одновременно; границы включены. Ожидается созданное событие.
+# Даты сравниваются в UTC. В смещении часового пояса знак + передаётся как %2B.
+GET {{EventApi_HostAddress}}/events?title=MEET&from=2026-12-01T21:00:00%2B03:00&to=2026-12-01T22:00:00%2B03:00
+Accept: application/json
+
+###
+
+# Начало события раньше from: ожидается HTTP 200 и пустой массив на свежем запуске.
+GET {{EventApi_HostAddress}}/events?from=2026-12-01T18:00:01Z
+Accept: application/json
+
+###
+
+# Окончание события позже to: ожидается HTTP 200 и пустой массив на свежем запуске.
+GET {{EventApi_HostAddress}}/events?to=2026-12-01T18:59:59Z
+Accept: application/json
+
+###
+
+# Нет совпадений по названию: ожидается HTTP 200 и пустой массив.
+GET {{EventApi_HostAddress}}/events?title=no-such-event
+Accept: application/json
+
+###
+
+# Некорректная дата from возвращает HTTP 400 Problem Details.
+GET {{EventApi_HostAddress}}/events?from=not-a-date
+Accept: application/problem+json
+
+###
+
+# Некорректная дата to возвращает HTTP 400 Problem Details и при Accept: text/html.
+GET {{EventApi_HostAddress}}/events?to=not-a-date
+Accept: text/html
+
+###
+
 GET {{EventApi_HostAddress}}/events/{{createEvent.response.body.$.id}}
 Accept: application/json
 

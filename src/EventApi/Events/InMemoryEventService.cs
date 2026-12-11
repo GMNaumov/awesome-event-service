@@ -8,13 +8,23 @@ public class InMemoryEventService : IEventService
     private readonly Dictionary<Guid, Event> events = new();
     private readonly Lock sync = new();
 
-    public Task<EventResponse[]> GetAllAsync(CancellationToken cancellationToken = default)
+    public Task<EventResponse[]> GetAllAsync(
+        string? title = null, DateTime? from = null, DateTime? to = null,
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var fromUtc = from?.ToUniversalTime();
+        var toUtc = to?.ToUniversalTime();
 
         lock (sync)
         {
-            return Task.FromResult(events.Values.Select(ToResponse).ToArray());
+            return Task.FromResult(events.Values
+                .Where(storedEvent =>
+                    (title is null || storedEvent.Title.Contains(title, StringComparison.OrdinalIgnoreCase)) &&
+                    (fromUtc is null || storedEvent.StartAt >= fromUtc.Value) &&
+                    (toUtc is null || storedEvent.EndAt <= toUtc.Value))
+                .Select(ToResponse)
+                .ToArray());
         }
     }
 
