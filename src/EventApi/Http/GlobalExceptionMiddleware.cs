@@ -11,6 +11,11 @@ internal sealed class GlobalExceptionMiddleware(
         try
         {
             await next(context);
+
+            if (context.Response.StatusCode >= StatusCodes.Status400BadRequest)
+            {
+                LogFailure(context, context.Response.StatusCode);
+            }
         }
         catch (Exception exception) when (
             exception is OperationCanceledException or IOException && context.RequestAborted.IsCancellationRequested)
@@ -23,8 +28,11 @@ internal sealed class GlobalExceptionMiddleware(
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "Необработанное исключение при обработке запроса {Path}. TraceId: {TraceId}",
-                context.Request.Path, Activity.Current?.Id ?? context.TraceIdentifier);
+            var statusCode = exception is BadHttpRequestException badRequest
+                ? badRequest.StatusCode
+                : StatusCodes.Status500InternalServerError;
+
+            LogFailure(context, statusCode, exception);
 
             // После отправки заголовков заменить ответ на Problem Details уже нельзя.
             if (context.Response.HasStarted)
@@ -33,9 +41,7 @@ internal sealed class GlobalExceptionMiddleware(
             }
 
             context.Response.Clear();
-            context.Response.StatusCode = exception is BadHttpRequestException badRequest
-                ? badRequest.StatusCode
-                : StatusCodes.Status500InternalServerError;
+            context.Response.StatusCode = statusCode;
 
             await problemDetailsService.WriteAsync(new ProblemDetailsContext
             {
@@ -44,5 +50,17 @@ internal sealed class GlobalExceptionMiddleware(
                 ProblemDetails = new ProblemDetails { Status = context.Response.StatusCode }
             });
         }
+    }
+
+    private void LogFailure(HttpContext context, int statusCode, Exception? exception = null)
+    {
+        var level = statusCode >= StatusCodes.Status500InternalServerError
+            ? LogLevel.Error
+            : LogLevel.Warning;
+
+        logger.Log(level, exception,
+            "Запрос {Method} {Path} завершился с ошибкой HTTP {StatusCode}. TraceId: {TraceId}",
+            context.Request.Method, context.Request.Path, statusCode,
+            Activity.Current?.Id ?? context.TraceIdentifier);
     }
 }

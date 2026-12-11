@@ -8,6 +8,8 @@
 # для 415 — «Неподдерживаемый тип содержимого» (в том числе при Accept: text/html).
 # Необработанные исключения возвращают HTTP 500 с title «Внутренняя ошибка сервера».
 # Detail содержит общее сообщение; текст исключения и стек доступны только в логе.
+# В консоли запросы с 4xx записываются как Warning, с 5xx — как Error.
+# Запись содержит метод, путь, HTTP-статус и TraceId из ответа Problem Details.
 
 # Swagger UI (Development)
 GET {{EventApi_HostAddress}}/swagger/index.html
