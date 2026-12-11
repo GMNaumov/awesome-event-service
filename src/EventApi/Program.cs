@@ -62,12 +62,7 @@ builder.Services.AddSingleton<IEventService, InMemoryEventService>();
 
 var app = builder.Build();
 
-app.UseExceptionHandler(new ExceptionHandlerOptions
-{
-    StatusCodeSelector = exception => exception is BadHttpRequestException badRequest
-        ? badRequest.StatusCode
-        : StatusCodes.Status500InternalServerError
-});
+app.UseMiddleware<GlobalExceptionMiddleware>();
 app.UseStatusCodePages();
 
 app.Use(async (context, next) =>
