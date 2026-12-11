@@ -153,6 +153,34 @@ public class InMemoryEventServiceTests
     }
 
     [Fact]
+    public async Task GetAllAsync_TitleAndFromFilters_RequiresBothAndDoesNotLimitEndDate()
+    {
+        var service = new InMemoryEventService();
+        await CreateEventAsync(service, CreateRequest("C# meetup", dayOffset: -1));
+        var boundaryMatch = await CreateEventAsync(service, CreateRequest("C# meetup"));
+        await CreateEventAsync(service, CreateRequest("Workshop"));
+        var laterMatch = await CreateEventAsync(service, CreateRequest("C# meetup", dayOffset: 1));
+
+        var result = await service.GetAllAsync(title: "MEET", from: StartAt);
+
+        AssertPage(result, [boundaryMatch.Id, laterMatch.Id], totalCount: 2, page: 1);
+    }
+
+    [Fact]
+    public async Task GetAllAsync_TitleAndToFilters_RequiresBothAndDoesNotLimitStartDate()
+    {
+        var service = new InMemoryEventService();
+        var earlierMatch = await CreateEventAsync(service, CreateRequest("C# meetup", dayOffset: -1));
+        var boundaryMatch = await CreateEventAsync(service, CreateRequest("C# meetup"));
+        await CreateEventAsync(service, CreateRequest("Workshop"));
+        await CreateEventAsync(service, CreateRequest("C# meetup", dayOffset: 1));
+
+        var result = await service.GetAllAsync(title: "MEET", to: StartAt.AddHours(1));
+
+        AssertPage(result, [earlierMatch.Id, boundaryMatch.Id], totalCount: 2, page: 1);
+    }
+
+    [Fact]
     public async Task GetAllAsync_CombinedFilters_RequiresTitleAndBothDateBounds()
     {
         var service = new InMemoryEventService();

@@ -20,6 +20,79 @@ public sealed class EventApiTests : IDisposable
 
     public EventApiTests() => client = factory.CreateClient();
 
+    [Fact]
+    public async Task GetEvent_ExistingId_ReturnsRequestedEvent()
+    {
+        var request = new EventRequest
+        {
+            Title = "Requested meetup",
+            Description = "Details of the requested event",
+            StartAt = ValidRequest().StartAt,
+            EndAt = ValidRequest().EndAt
+        };
+        var created = await CreateEventAsync(request);
+        await CreateEventAsync(ValidRequest("Other event", dayOffset: 1));
+
+        using var response = await client.GetAsync($"/events/{created.Id}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("application/json");
+        var stored = await response.Content.ReadFromJsonAsync<EventResponse>();
+        stored.Should().BeEquivalentTo(created);
+        factory.Logs.Entries.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("title=MEET&from=2026-12-01T18:00:00Z", "Later meetup")]
+    [InlineData("title=MEET&to=2026-12-01T19:00:00Z", "C# meetup")]
+    public async Task GetEvents_TitleAndOneDateBound_FiltersBeforePagination(string query, string expectedTitle)
+    {
+        var earlier = await CreateEventAsync(ValidRequest("Earlier meetup", dayOffset: -1));
+        var boundary = await CreateEventAsync();
+        await CreateEventAsync(ValidRequest("Workshop"));
+        var later = await CreateEventAsync(ValidRequest("Later meetup", dayOffset: 1));
+        var expected = new[] { earlier, boundary, later }.Single(item => item.Title == expectedTitle);
+
+        using var response = await client.GetAsync($"/events?{query}&page=2&pageSize=1");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var page = (await response.Content.ReadFromJsonAsync<PaginatedResult>())!;
+        page.TotalCount.Should().Be(2);
+        page.Page.Should().Be(2);
+        page.Count.Should().Be(1);
+        page.Items.Should().ContainSingle().Which.Should().BeEquivalentTo(expected);
+    }
+
+    [Theory]
+    [InlineData("{}", new[] { "title", "startAt", "endAt" })]
+    [InlineData("""{"title":" ","startAt":"2026-12-02T18:00:00Z","endAt":"2026-12-02T19:00:00Z"}""",
+        new[] { "title" })]
+    [InlineData("""{"title":"Rejected update","startAt":"2026-12-02T18:00:00Z","endAt":"2026-12-02T18:00:00Z"}""",
+        new[] { "endAt" })]
+    public async Task UpdateEvent_InvalidRequest_ReturnsFieldErrorsAndPreservesEvent(
+        string body, string[] expectedFields)
+    {
+        var created = await CreateEventAsync();
+        var path = $"/events/{created.Id}";
+        using var content = new StringContent(body, Encoding.UTF8, "application/json");
+
+        using var response = await client.PutAsync(path, content);
+        var stored = await client.GetFromJsonAsync<EventResponse>(path);
+
+        var problem = await AssertProblemAsync(response, 400, path);
+        problem.GetProperty("title").GetString().Should().Be("Ошибка валидации");
+        var errors = problem.GetProperty("errors");
+        errors.EnumerateObject().Select(field => field.Name).Should().BeEquivalentTo(expectedFields);
+        foreach (var field in expectedFields)
+        {
+            errors.GetProperty(field).EnumerateArray().Select(error => error.GetString()).Should()
+                .NotBeEmpty().And.OnlyContain(error => !string.IsNullOrWhiteSpace(error));
+        }
+        stored.Should().BeEquivalentTo(created);
+        var entry = factory.Logs.Entries.Should().ContainSingle().Which;
+        AssertLog(entry, LogLevel.Warning, "PUT", path, 400, problem);
+    }
+
     [Theory]
     [InlineData("POST", "/events", "{}", "application/json", 400)]
     [InlineData("POST", "/events", "", "application/json", 400)]
@@ -197,9 +270,9 @@ public sealed class EventApiTests : IDisposable
         await AssertProblemAsync(repeatedDelete, 404, path);
     }
 
-    private async Task<EventResponse> CreateEventAsync()
+    private async Task<EventResponse> CreateEventAsync(EventRequest? request = null)
     {
-        using var response = await client.PostAsJsonAsync("/events", ValidRequest());
+        using var response = await client.PostAsJsonAsync("/events", request ?? ValidRequest());
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         var created = (await response.Content.ReadFromJsonAsync<EventResponse>())!;
         response.Headers.Location.Should().NotBeNull();
@@ -207,11 +280,11 @@ public sealed class EventApiTests : IDisposable
         return created;
     }
 
-    private static EventRequest ValidRequest() => new()
+    private static EventRequest ValidRequest(string title = "C# meetup", int dayOffset = 0) => new()
     {
-        Title = "C# meetup",
-        StartAt = new DateTime(2026, 12, 1, 18, 0, 0, DateTimeKind.Utc),
-        EndAt = new DateTime(2026, 12, 1, 19, 0, 0, DateTimeKind.Utc)
+        Title = title,
+        StartAt = new DateTime(2026, 12, 1, 18, 0, 0, DateTimeKind.Utc).AddDays(dayOffset),
+        EndAt = new DateTime(2026, 12, 1, 19, 0, 0, DateTimeKind.Utc).AddDays(dayOffset)
     };
 
     private static async Task<JsonElement> AssertProblemAsync(HttpResponseMessage response, int status, string path)
