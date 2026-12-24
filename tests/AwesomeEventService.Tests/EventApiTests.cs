@@ -380,6 +380,18 @@ public sealed class EventApiTests : IDisposable
     }
 
     [Fact]
+    public async Task BookEvent_UnknownId_ReturnsNotFoundWithoutCreatingBooking()
+    {
+        var path = $"/events/{Guid.NewGuid()}/book";
+
+        using var response = await client.PostAsync(path, content: null);
+
+        await AssertProblemAsync(response, 404, path);
+        var bookings = factory.Services.GetRequiredService<IBookingService>();
+        (await bookings.GetAllAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task BookEvent_DeletedId_ReturnsNotFoundWithoutCreatingBooking()
     {
         var path = $"{await CreateDeletedEventPathAsync()}/book";
