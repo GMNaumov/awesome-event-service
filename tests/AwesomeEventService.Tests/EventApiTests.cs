@@ -344,6 +344,31 @@ public sealed class EventApiTests : IDisposable
     }
 
     [Fact]
+    public async Task GetBooking_AfterBackgroundProcessing_ReturnsConfirmedBooking()
+    {
+        var created = await CreateEventAsync();
+        using var response = await client.PostAsync($"/events/{created.Id}/book", content: null);
+        response.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        var booking = (await response.Content.ReadFromJsonAsync<Booking>())!;
+        booking.ProcessedAt.Should().BeNull();
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        Booking? stored;
+        do
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), timeout.Token);
+            stored = await client.GetFromJsonAsync<Booking>(response.Headers.Location, timeout.Token);
+        } while (stored?.Status == BookingStatus.Pending);
+
+        stored.Should().NotBeNull();
+        stored!.Status.Should().Be(BookingStatus.Confirmed);
+        stored.ProcessedAt.Should().BeAfter(booking.CreatedAt);
+        stored.Id.Should().Be(booking.Id);
+        stored.EventId.Should().Be(booking.EventId);
+        stored.CreatedAt.Should().Be(booking.CreatedAt);
+    }
+
+    [Fact]
     public async Task GetBooking_UnknownId_ReturnsNotFound()
     {
         var path = $"/bookings/{Guid.NewGuid()}";

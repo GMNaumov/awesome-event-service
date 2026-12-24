@@ -53,4 +53,36 @@ public class BookingService : IBookingService
             return Task.FromResult<IReadOnlyList<Booking>>(bookings.Values.ToArray());
         }
     }
+
+    internal Task<IReadOnlyList<Booking>> GetPendingAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (sync)
+        {
+            return Task.FromResult<IReadOnlyList<Booking>>(bookings.Values
+                .Where(booking => booking.Status == BookingStatus.Pending)
+                .ToArray());
+        }
+    }
+
+    internal Task ConfirmPendingAsync(Guid id, CancellationToken cancellationToken)
+    {
+        lock (sync)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (bookings.TryGetValue(id, out var booking) && booking.Status == BookingStatus.Pending)
+            {
+                bookings[id] = new Booking
+                {
+                    Id = booking.Id,
+                    EventId = booking.EventId,
+                    CreatedAt = booking.CreatedAt,
+                    Status = BookingStatus.Confirmed,
+                    ProcessedAt = DateTime.UtcNow
+                };
+            }
+        }
+
+        return Task.CompletedTask;
+    }
 }

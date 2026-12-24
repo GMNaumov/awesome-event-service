@@ -64,6 +64,7 @@ builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadReq
 builder.Services.AddSingleton<IEventService, InMemoryEventService>();
 builder.Services.AddSingleton<BookingService>();
 builder.Services.AddSingleton<IBookingService>(services => services.GetRequiredService<BookingService>());
+builder.Services.AddHostedService<BookingBackgroundService>();
 
 var app = builder.Build();
 
