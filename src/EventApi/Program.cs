@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text;
+using EventApi.Bookings;
 using EventApi.Events;
 using EventApi.Events.Contracts;
 using EventApi.Http;
@@ -61,6 +62,7 @@ builder.Services.AddProblemDetails(options =>
 });
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
 builder.Services.AddSingleton<IEventService, InMemoryEventService>();
+builder.Services.AddSingleton<IBookingService, InMemoryBookingService>();
 
 var app = builder.Build();
 
