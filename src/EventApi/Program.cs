@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text;
+using EventApi.Bookings;
 using EventApi.Events;
 using EventApi.Events.Contracts;
 using EventApi.Http;
@@ -61,6 +62,9 @@ builder.Services.AddProblemDetails(options =>
 });
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
 builder.Services.AddSingleton<IEventService, InMemoryEventService>();
+builder.Services.AddSingleton<BookingService>();
+builder.Services.AddSingleton<IBookingService>(services => services.GetRequiredService<BookingService>());
+builder.Services.AddHostedService<BookingBackgroundService>();
 
 var app = builder.Build();
 
@@ -111,6 +115,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapEventEndpoints();
+app.MapBookingEndpoints();
 
 app.Run();
 

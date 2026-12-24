@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using EventApi.Bookings;
 using EventApi.Events;
 using EventApi.Events.Contracts;
 using FluentAssertions;
@@ -316,6 +317,129 @@ public sealed class EventApiTests : IDisposable
         using var response = await client.DeleteAsync(path);
 
         await AssertProblemAsync(response, 404, path);
+    }
+
+    [Fact]
+    public async Task BookEvent_ExistingId_ReturnsAcceptedWithBookingLocation()
+    {
+        var created = await CreateEventAsync();
+
+        using var response = await client.PostAsync($"/events/{created.Id}/book", content: null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("application/json");
+        var booking = (await response.Content.ReadFromJsonAsync<Booking>())!;
+        booking.Id.Should().NotBeEmpty();
+        booking.EventId.Should().Be(created.Id);
+        booking.Status.Should().Be(BookingStatus.Pending);
+
+        var location = response.Headers.Location;
+        location.Should().NotBeNull();
+        location!.ToString().Should().EndWith($"/bookings/{booking.Id}");
+        using var getResponse = await client.GetAsync(location);
+        getResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        getResponse.Content.Headers.ContentType!.MediaType.Should().Be("application/json");
+        var stored = await getResponse.Content.ReadFromJsonAsync<Booking>();
+        stored.Should().BeEquivalentTo(booking);
+    }
+
+    [Fact]
+    public async Task GetBooking_AfterBackgroundProcessing_ReturnsConfirmedBooking()
+    {
+        var created = await CreateEventAsync();
+        using var response = await client.PostAsync($"/events/{created.Id}/book", content: null);
+        response.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        var booking = (await response.Content.ReadFromJsonAsync<Booking>())!;
+        booking.ProcessedAt.Should().BeNull();
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        Booking? stored;
+        do
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), timeout.Token);
+            stored = await client.GetFromJsonAsync<Booking>(response.Headers.Location, timeout.Token);
+        } while (stored?.Status == BookingStatus.Pending);
+
+        stored.Should().NotBeNull();
+        stored!.Status.Should().Be(BookingStatus.Confirmed);
+        stored.ProcessedAt.Should().BeAfter(booking.CreatedAt);
+        stored.Id.Should().Be(booking.Id);
+        stored.EventId.Should().Be(booking.EventId);
+        stored.CreatedAt.Should().Be(booking.CreatedAt);
+    }
+
+    [Fact]
+    public async Task GetBooking_UnknownId_ReturnsNotFound()
+    {
+        var path = $"/bookings/{Guid.NewGuid()}";
+
+        using var response = await client.GetAsync(path);
+
+        var problem = await AssertProblemAsync(response, 404, path);
+        problem.GetProperty("detail").GetString().Should().Be("Бронь с указанным идентификатором не найдена.");
+    }
+
+    [Fact]
+    public async Task BookEvent_UnknownId_ReturnsNotFoundWithoutCreatingBooking()
+    {
+        var path = $"/events/{Guid.NewGuid()}/book";
+
+        using var response = await client.PostAsync(path, content: null);
+
+        await AssertProblemAsync(response, 404, path);
+        var bookings = factory.Services.GetRequiredService<IBookingService>();
+        (await bookings.GetAllAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task BookEvent_DeletedId_ReturnsNotFoundWithoutCreatingBooking()
+    {
+        var path = $"{await CreateDeletedEventPathAsync()}/book";
+
+        using var response = await client.PostAsync(path, content: null);
+
+        await AssertProblemAsync(response, 404, path);
+        var bookings = factory.Services.GetRequiredService<IBookingService>();
+        (await bookings.GetAllAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task OpenApi_BookEvent_DescribesAcceptedAndNotFoundResponses()
+    {
+        var document = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
+        var operation = document.GetProperty("paths").GetProperty("/events/{id}/book").GetProperty("post");
+        var id = operation.GetProperty("parameters").EnumerateArray()
+            .Single(parameter => parameter.GetProperty("name").GetString() == "id");
+        id.GetProperty("in").GetString().Should().Be("path");
+        id.GetProperty("required").GetBoolean().Should().BeTrue();
+        operation.TryGetProperty("requestBody", out _).Should().BeFalse();
+
+        var responses = operation.GetProperty("responses");
+        var accepted = responses.GetProperty("202");
+        accepted.GetProperty("headers").GetProperty("Location").GetProperty("schema")
+            .GetProperty("format").GetString().Should().Be("uri");
+        accepted.GetProperty("content").GetProperty("application/json")
+            .TryGetProperty("schema", out _).Should().BeTrue();
+        responses.GetProperty("404").GetProperty("content")
+            .TryGetProperty("application/problem+json", out _).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task OpenApi_GetBooking_DescribesBookingAndNotFoundResponses()
+    {
+        var document = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
+        var operation = document.GetProperty("paths").GetProperty("/bookings/{id}").GetProperty("get");
+        var id = operation.GetProperty("parameters").EnumerateArray()
+            .Single(parameter => parameter.GetProperty("name").GetString() == "id");
+        id.GetProperty("in").GetString().Should().Be("path");
+        id.GetProperty("required").GetBoolean().Should().BeTrue();
+        id.GetProperty("schema").GetProperty("format").GetString().Should().Be("uuid");
+
+        var responses = operation.GetProperty("responses");
+        responses.GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema")
+            .GetProperty("$ref").GetString().Should().Be("#/components/schemas/Booking");
+        responses.GetProperty("404").GetProperty("content")
+            .TryGetProperty("application/problem+json", out _).Should().BeTrue();
     }
 
     private async Task<string> CreateDeletedEventPathAsync()
