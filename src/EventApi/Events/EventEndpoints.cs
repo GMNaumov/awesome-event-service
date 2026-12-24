@@ -1,6 +1,8 @@
 using System.Text.Json;
+using EventApi.Bookings;
 using EventApi.Events.Contracts;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.OpenApi;
 
 namespace EventApi.Events;
 
@@ -23,6 +25,20 @@ internal static class EventEndpoints
 
         events.MapPost("", CreateAsync)
             .ProducesProblem(StatusCodes.Status415UnsupportedMediaType);
+
+        events.MapPost("/{id:guid}/book", BookAsync)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .AddOpenApiOperationTransformer((operation, _, _) =>
+            {
+                var accepted = (OpenApiResponse)operation.Responses!["202"];
+                accepted.Headers ??= new Dictionary<string, IOpenApiHeader>();
+                accepted.Headers["Location"] = new OpenApiHeader
+                {
+                    Description = "Адрес созданной брони.",
+                    Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uri" }
+                };
+                return Task.CompletedTask;
+            });
 
         events.MapPut("/{id:guid}", UpdateAsync)
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -74,6 +90,19 @@ internal static class EventEndpoints
             EventWriteResult.Invalid(var errors) => ToValidationProblem(errors),
             _ => throw new InvalidOperationException("В процессе создания события произошла ошибка.")
         };
+    }
+
+    private static async Task<Results<AcceptedAtRoute<Booking>, ProblemHttpResult>> BookAsync(
+        Guid id, IEventService events, IBookingService bookings, CancellationToken cancellationToken)
+    {
+        if (await events.GetByIdAsync(id, cancellationToken) is null)
+        {
+            return EventNotFound();
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var booking = await bookings.CreateBookingAsync(id);
+        return TypedResults.AcceptedAtRoute(booking, BookingEndpoints.GetBookingByIdRoute, new { id = booking.Id });
     }
 
     private static async Task<Results<Ok<EventResponse>, ProblemHttpResult, ValidationProblem>> UpdateAsync(

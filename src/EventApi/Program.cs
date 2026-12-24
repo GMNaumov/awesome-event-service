@@ -114,6 +114,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapEventEndpoints();
+app.MapBookingEndpoints();
 
 app.Run();
 

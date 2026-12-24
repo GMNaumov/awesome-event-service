@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using EventApi.Bookings;
 using EventApi.Events;
 using EventApi.Events.Contracts;
 using FluentAssertions;
@@ -316,6 +317,60 @@ public sealed class EventApiTests : IDisposable
         using var response = await client.DeleteAsync(path);
 
         await AssertProblemAsync(response, 404, path);
+    }
+
+    [Fact]
+    public async Task BookEvent_ExistingId_ReturnsAcceptedWithBookingLocation()
+    {
+        var created = await CreateEventAsync();
+
+        using var response = await client.PostAsync($"/events/{created.Id}/book", content: null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("application/json");
+        var booking = (await response.Content.ReadFromJsonAsync<Booking>())!;
+        booking.Id.Should().NotBeEmpty();
+        booking.EventId.Should().Be(created.Id);
+        booking.Status.Should().Be(BookingStatus.Pending);
+
+        var location = response.Headers.Location;
+        location.Should().NotBeNull();
+        location!.ToString().Should().EndWith($"/bookings/{booking.Id}");
+        var stored = await client.GetFromJsonAsync<Booking>(location);
+        stored.Should().BeEquivalentTo(booking);
+    }
+
+    [Fact]
+    public async Task BookEvent_DeletedId_ReturnsNotFoundWithoutCreatingBooking()
+    {
+        var path = $"{await CreateDeletedEventPathAsync()}/book";
+
+        using var response = await client.PostAsync(path, content: null);
+
+        await AssertProblemAsync(response, 404, path);
+        var bookings = factory.Services.GetRequiredService<IBookingService>();
+        (await bookings.GetAllAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task OpenApi_BookEvent_DescribesAcceptedAndNotFoundResponses()
+    {
+        var document = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
+        var operation = document.GetProperty("paths").GetProperty("/events/{id}/book").GetProperty("post");
+        var id = operation.GetProperty("parameters").EnumerateArray()
+            .Single(parameter => parameter.GetProperty("name").GetString() == "id");
+        id.GetProperty("in").GetString().Should().Be("path");
+        id.GetProperty("required").GetBoolean().Should().BeTrue();
+        operation.TryGetProperty("requestBody", out _).Should().BeFalse();
+
+        var responses = operation.GetProperty("responses");
+        var accepted = responses.GetProperty("202");
+        accepted.GetProperty("headers").GetProperty("Location").GetProperty("schema")
+            .GetProperty("format").GetString().Should().Be("uri");
+        accepted.GetProperty("content").GetProperty("application/json")
+            .TryGetProperty("schema", out _).Should().BeTrue();
+        responses.GetProperty("404").GetProperty("content")
+            .TryGetProperty("application/problem+json", out _).Should().BeTrue();
     }
 
     private async Task<string> CreateDeletedEventPathAsync()
