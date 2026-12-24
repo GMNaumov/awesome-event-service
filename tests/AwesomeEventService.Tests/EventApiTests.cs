@@ -336,8 +336,22 @@ public sealed class EventApiTests : IDisposable
         var location = response.Headers.Location;
         location.Should().NotBeNull();
         location!.ToString().Should().EndWith($"/bookings/{booking.Id}");
-        var stored = await client.GetFromJsonAsync<Booking>(location);
+        using var getResponse = await client.GetAsync(location);
+        getResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        getResponse.Content.Headers.ContentType!.MediaType.Should().Be("application/json");
+        var stored = await getResponse.Content.ReadFromJsonAsync<Booking>();
         stored.Should().BeEquivalentTo(booking);
+    }
+
+    [Fact]
+    public async Task GetBooking_UnknownId_ReturnsNotFound()
+    {
+        var path = $"/bookings/{Guid.NewGuid()}";
+
+        using var response = await client.GetAsync(path);
+
+        var problem = await AssertProblemAsync(response, 404, path);
+        problem.GetProperty("detail").GetString().Should().Be("Бронь с указанным идентификатором не найдена.");
     }
 
     [Fact]
@@ -369,6 +383,24 @@ public sealed class EventApiTests : IDisposable
             .GetProperty("format").GetString().Should().Be("uri");
         accepted.GetProperty("content").GetProperty("application/json")
             .TryGetProperty("schema", out _).Should().BeTrue();
+        responses.GetProperty("404").GetProperty("content")
+            .TryGetProperty("application/problem+json", out _).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task OpenApi_GetBooking_DescribesBookingAndNotFoundResponses()
+    {
+        var document = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
+        var operation = document.GetProperty("paths").GetProperty("/bookings/{id}").GetProperty("get");
+        var id = operation.GetProperty("parameters").EnumerateArray()
+            .Single(parameter => parameter.GetProperty("name").GetString() == "id");
+        id.GetProperty("in").GetString().Should().Be("path");
+        id.GetProperty("required").GetBoolean().Should().BeTrue();
+        id.GetProperty("schema").GetProperty("format").GetString().Should().Be("uuid");
+
+        var responses = operation.GetProperty("responses");
+        responses.GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema")
+            .GetProperty("$ref").GetString().Should().Be("#/components/schemas/Booking");
         responses.GetProperty("404").GetProperty("content")
             .TryGetProperty("application/problem+json", out _).Should().BeTrue();
     }

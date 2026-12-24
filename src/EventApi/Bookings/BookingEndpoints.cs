@@ -10,6 +10,7 @@ internal static class BookingEndpoints
     {
         endpoints.MapGet("/bookings/{id:guid}", GetByIdAsync)
             .WithName(GetBookingByIdRoute)
+            .WithSummary("Получить текущее состояние брони")
             .WithTags("EventApi")
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status500InternalServerError);
