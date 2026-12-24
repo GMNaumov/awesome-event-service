@@ -43,6 +43,8 @@ builder.Services.AddProblemDetails(options =>
         {
             StatusCodes.Status400BadRequest when problem is HttpValidationProblemDetails =>
                 "Исправьте ошибки валидации.",
+            StatusCodes.Status400BadRequest when HttpMethods.IsGet(request.Method) =>
+                "Проверьте параметры строки запроса: page и pageSize должны быть целыми числами, from и to — датами в формате ISO 8601 с часовым поясом.",
             StatusCodes.Status400BadRequest =>
                 "Ожидается JSON-объект с значениями ожидаемых типов.",
             StatusCodes.Status404NotFound =>
@@ -62,12 +64,7 @@ builder.Services.AddSingleton<IEventService, InMemoryEventService>();
 
 var app = builder.Build();
 
-app.UseExceptionHandler(new ExceptionHandlerOptions
-{
-    StatusCodeSelector = exception => exception is BadHttpRequestException badRequest
-        ? badRequest.StatusCode
-        : StatusCodes.Status500InternalServerError
-});
+app.UseMiddleware<GlobalExceptionMiddleware>();
 app.UseStatusCodePages();
 
 app.Use(async (context, next) =>
@@ -116,3 +113,6 @@ if (app.Environment.IsDevelopment())
 app.MapEventEndpoints();
 
 app.Run();
+
+// Точка входа доступна интеграционным тестам через WebApplicationFactory.
+public partial class Program { }

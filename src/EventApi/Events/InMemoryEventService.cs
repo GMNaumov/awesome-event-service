@@ -8,13 +8,52 @@ public class InMemoryEventService : IEventService
     private readonly Dictionary<Guid, Event> events = new();
     private readonly Lock sync = new();
 
-    public Task<EventResponse[]> GetAllAsync(CancellationToken cancellationToken = default)
+    public Task<PaginatedResult> GetAllAsync(
+        string? title = null, DateTime? from = null, DateTime? to = null,
+        int page = 1, int pageSize = 10,
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var fromUtc = from?.ToUniversalTime();
+        var toUtc = to?.ToUniversalTime();
 
         lock (sync)
         {
-            return Task.FromResult(events.Values.Select(ToResponse).ToArray());
+            IEnumerable<Event> query = events.Values;
+
+            if (title is not null)
+            {
+                query = query.Where(storedEvent => storedEvent.Title.Contains(title, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (fromUtc is not null)
+            {
+                query = query.Where(storedEvent => storedEvent.StartAt >= fromUtc.Value);
+            }
+
+            if (toUtc is not null)
+            {
+                query = query.Where(storedEvent => storedEvent.EndAt <= toUtc.Value);
+            }
+
+            var totalCount = query.Count();
+            // Ограничиваем смещение количеством совпадений, чтобы избежать переполнения int.
+            var offset = (int)Math.Min((long)(page - 1) * pageSize, totalCount);
+
+            var items = query
+                .OrderBy(storedEvent => storedEvent.StartAt)
+                .ThenBy(storedEvent => storedEvent.Id)
+                .Skip(offset)
+                .Take(pageSize)
+                .Select(ToResponse)
+                .ToArray();
+
+            return Task.FromResult(new PaginatedResult
+            {
+                TotalCount = totalCount,
+                Items = items,
+                Page = page
+            });
         }
     }
 

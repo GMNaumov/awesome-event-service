@@ -1,11 +1,19 @@
 @EventApi_HostAddress = http://localhost:5247
 
 # HTTP-запросы обрабатываются без перенаправления на HTTPS.
+# GET /events возвращает объект: totalCount — количество после фильтрации до пагинации,
+# items — массив событий, page — номер страницы, count — фактическое количество в items.
 
 # Во всех ответах Problem Details проверяйте русские title и detail, status, instance и traceId.
 # Для валидации title — «Ошибка валидации», для остальных 400 — «Некорректный запрос».
+# Для ошибок разбора параметров GET поле detail содержит подсказку о типах page/pageSize и from/to.
+# Ожидается «Проверьте параметры строки запроса: page и pageSize должны быть целыми числами, from и to — датами в формате ISO 8601 с часовым поясом.»
 # Для 404 title — «Ресурс не найден», для 405 — «Метод не поддерживается»,
 # для 415 — «Неподдерживаемый тип содержимого» (в том числе при Accept: text/html).
+# Необработанные исключения возвращают HTTP 500 с title «Внутренняя ошибка сервера».
+# Detail содержит общее сообщение; текст исключения и стек доступны только в логе.
+# В консоли запросы с 4xx записываются как Warning, с 5xx — как Error.
+# Запись содержит метод, путь, HTTP-статус и TraceId из ответа Problem Details.
 
 # Swagger UI (Development)
 GET {{EventApi_HostAddress}}/swagger/index.html
@@ -13,6 +21,8 @@ Accept: text/html
 
 ###
 
+# OpenAPI: ответ 400 для GET /events описан схемой HttpValidationProblemDetails с полем errors.
+# errors не входит в required: ошибки разбора параметров возвращаются без этого поля.
 GET {{EventApi_HostAddress}}/openapi/v1.json
 Accept: application/json
 
@@ -37,9 +47,137 @@ Content-Type: application/json
 
 ###
 
-# Список содержит созданное событие с теми же полями ответа.
+# Без параметров возвращается первая страница (page=1, pageSize=10).
+# События в items упорядочены по startAt, затем по id. Массив содержит созданное событие.
+# На свежем запуске totalCount=1, page=1, count=1 (при pageSize=10).
 GET {{EventApi_HostAddress}}/events
 Accept: application/json
+
+###
+
+# Первая страница размером в одно событие: totalCount=1, page=1, count=1; items содержит событие.
+GET {{EventApi_HostAddress}}/events?page=1&pageSize=1
+Accept: application/json
+
+###
+
+# Вторая страница при одном созданном событии: totalCount=1, items=[], page=2, count=0.
+GET {{EventApi_HostAddress}}/events?page=2&pageSize=1
+Accept: application/json
+
+###
+
+# Параметры независимы: пропущенный page равен 1, пропущенный pageSize равен 10.
+GET {{EventApi_HostAddress}}/events?pageSize=1
+Accept: application/json
+
+###
+
+GET {{EventApi_HostAddress}}/events?page=1
+Accept: application/json
+
+###
+
+# Большие допустимые int не вызывают переполнение: totalCount=1, items=[], page=2147483647, count=0.
+GET {{EventApi_HostAddress}}/events?page=2147483647&pageSize=2147483647
+Accept: application/json
+
+###
+
+# Пагинация применяется после фильтрации: totalCount=1, page=1, count=1; items содержит событие.
+GET {{EventApi_HostAddress}}/events?title=MEET&from=2026-12-01T18:00:00Z&to=2026-12-01T19:00:00Z&page=1&pageSize=1
+Accept: application/json
+
+###
+
+# Неположительные значения: HTTP 400 с ошибками page и pageSize в errors.
+GET {{EventApi_HostAddress}}/events?page=0&pageSize=-1
+Accept: application/problem+json
+
+###
+
+# Нецелое значение page: HTTP 400 Problem Details с подсказкой о параметрах строки запроса.
+GET {{EventApi_HostAddress}}/events?page=not-a-number
+Accept: application/problem+json
+
+###
+
+# Значение за пределами int: HTTP 400 с той же подсказкой и при Accept: text/html.
+GET {{EventApi_HostAddress}}/events?pageSize=2147483648
+Accept: text/html
+
+###
+
+# Частичное совпадение без учёта регистра: список содержит C# meetup.
+GET {{EventApi_HostAddress}}/events?title=MEET
+Accept: application/json
+
+###
+
+# Начало не раньше from (включительно): созданное событие входит в результат.
+GET {{EventApi_HostAddress}}/events?from=2026-12-01T18:00:00Z
+Accept: application/json
+
+###
+
+# Окончание не позже to (включительно): созданное событие входит в результат.
+GET {{EventApi_HostAddress}}/events?to=2026-12-01T19:00:00Z
+Accept: application/json
+
+###
+
+# Все фильтры применяются одновременно; границы включены. Ожидается созданное событие.
+# Даты сравниваются в UTC. В смещении часового пояса знак + передаётся как %2B.
+GET {{EventApi_HostAddress}}/events?title=MEET&from=2026-12-01T21:00:00%2B03:00&to=2026-12-01T22:00:00%2B03:00
+Accept: application/json
+
+###
+
+# Название не совпадает, хотя обе даты подходят: ожидаются totalCount=0, items=[], count=0.
+GET {{EventApi_HostAddress}}/events?title=no-such-event&from=2026-12-01T18:00:00Z&to=2026-12-01T19:00:00Z
+Accept: application/json
+
+###
+
+# Название и to подходят, но начало раньше from: ожидаются totalCount=0, items=[], count=0.
+GET {{EventApi_HostAddress}}/events?title=MEET&from=2026-12-01T18:00:01Z&to=2026-12-01T19:00:00Z
+Accept: application/json
+
+###
+
+# Название и from подходят, но окончание позже to: ожидаются totalCount=0, items=[], count=0.
+GET {{EventApi_HostAddress}}/events?title=MEET&from=2026-12-01T18:00:00Z&to=2026-12-01T18:59:59Z
+Accept: application/json
+
+###
+
+# Начало события раньше from: ожидаются HTTP 200, totalCount=0, items=[], count=0 на свежем запуске.
+GET {{EventApi_HostAddress}}/events?from=2026-12-01T18:00:01Z
+Accept: application/json
+
+###
+
+# Окончание события позже to: ожидаются HTTP 200, totalCount=0, items=[], count=0 на свежем запуске.
+GET {{EventApi_HostAddress}}/events?to=2026-12-01T18:59:59Z
+Accept: application/json
+
+###
+
+# Нет совпадений по названию: ожидаются HTTP 200, totalCount=0, items=[], count=0.
+GET {{EventApi_HostAddress}}/events?title=no-such-event
+Accept: application/json
+
+###
+
+# Некорректная дата from: HTTP 400 Problem Details с подсказкой о параметрах строки запроса.
+GET {{EventApi_HostAddress}}/events?from=not-a-date
+Accept: application/problem+json
+
+###
+
+# Некорректная дата to: HTTP 400 с той же подсказкой и при Accept: text/html.
+GET {{EventApi_HostAddress}}/events?to=not-a-date
+Accept: text/html
 
 ###
 

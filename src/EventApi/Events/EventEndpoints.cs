@@ -14,7 +14,8 @@ internal static class EventEndpoints
             .WithTags("EventApi")
             .ProducesProblem(StatusCodes.Status500InternalServerError);
 
-        events.MapGet("", GetAllAsync);
+        events.MapGet("", GetAllAsync)
+            .ProducesValidationProblem();
 
         events.MapGet("/{id:guid}", GetByIdAsync)
             .WithName(GetEventByIdRoute)
@@ -31,10 +32,28 @@ internal static class EventEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
     }
 
-    private static async Task<Ok<EventResponse[]>> GetAllAsync(
-        IEventService service, CancellationToken cancellationToken)
+    private static async Task<Results<Ok<PaginatedResult>, ValidationProblem>> GetAllAsync(
+        string? title, DateTime? from, DateTime? to,
+        IEventService service, CancellationToken cancellationToken,
+        int page = 1, int pageSize = 10)
     {
-        return TypedResults.Ok(await service.GetAllAsync(cancellationToken));
+        var errors = new Dictionary<string, string[]>();
+        if (page < 1)
+        {
+            errors[nameof(page)] = ["Номер страницы должен быть не меньше 1."];
+        }
+
+        if (pageSize < 1)
+        {
+            errors[nameof(pageSize)] = ["Количество элементов на странице должно быть не меньше 1."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return ToValidationProblem(errors);
+        }
+
+        return TypedResults.Ok(await service.GetAllAsync(title, from, to, page, pageSize, cancellationToken));
     }
 
     private static async Task<Results<Ok<EventResponse>, ProblemHttpResult>> GetByIdAsync(
